@@ -2,10 +2,12 @@
 #   Program takes as input number of test cases to produce, number of instructions, and   #
 #   number of registers to use. Generates the instructions in binary, hex, and assembly.  #
 #                           Authored by Amr Mohamed                                       #
+#                           Edited by Lukas Mueller                                       #
 
 import random
 import numpy as np
 import re
+import argparse
 
 
 # Function to reverse a dictionary keys with values
@@ -23,8 +25,8 @@ TYPES_TO_INSTRUCTION = dict(U_TYPE={'LUI', 'AUIPC'}, UJ_TYPE={'JAL'},
                             I_TYPE={'JALR', 'LB', 'LH', 'LW', 'LBU', 'LHU', 'ADDI', 'SLTI', 'SLTIU', 'XORI', 'ORI',
                                     'ANDI', 'SLLI', 'SRLI',
                                     'SRAI'}, S_TYPE={'SB', 'SH', 'SW'},
-                            R_TYPE={'ADD', 'SUB', 'SLL', 'SLT', 'SLTU', 'XOR', 'SRL', 'SRA', 'OR', 'AND', 'MUL', 'MULH',
-                                    'MULHSU', 'MULHU', 'DIV', 'DIVU', 'REM', 'REMU'})
+                            R_TYPE={'ADD', 'SUB', 'SLL', 'SLT', 'SLTU', 'XOR', 'SRL', 'SRA', 'OR', 'AND'},
+                            M_EXT_TYPE={'MUL', 'MULH', 'MULHSU', 'MULHU', 'DIV', 'DIVU', 'REM', 'REMU'})
 # Opcodes of all instructions
 OPCODES = dict(LUI='0110111', AUIPC='0010111', JAL='1101111', JALR='1100111', BEQ='1100011', BNE='1100011',
                BLT='1100011', BGE='1100011', BLTU='1100011', BGEU='1100011', LB='0000011', LH='0000011', LW='0000011',
@@ -90,7 +92,33 @@ def generate_r(name):
     rd_binary = "{0:05b}".format(rd_decimal)
 
     instruction_binary = func7_instruction + rs2_binary + rs1_binary + func_instruction + rd_binary + opcode_instruction
-    instruction_assembly = format(name, '10s') + "\tx" + str(rd_decimal) + ", x" + str(rs1_decimal) + ", x" + str(
+    instruction_assembly = format(name, '10s') + "x" + str(rd_decimal) + ", x" + str(rs1_decimal) + ", x" + str(
+        rs2_decimal)
+
+    add_instructions(instruction_binary, instruction_assembly, convert_to_hex(instruction_binary))
+
+def generate_r_nonrandom(name, rs1, rs2, rd):
+    # print('Generating non random R')
+    opcode_instruction = OPCODES[name]
+    func_instruction = FUNCT_CODES[name]
+
+    # Choosing func7 code
+    if name == 'SUB' or name == 'SRA':
+        func7_instruction = '0100000'
+    elif name in M_EXTENSION_NAMES:
+        func7_instruction = '0000001'
+    else:
+        func7_instruction = '0000000'
+
+    rs1_decimal = rs1
+    rs1_binary = "{0:05b}".format(rs1_decimal)
+    rs2_decimal = rs2
+    rs2_binary = "{0:05b}".format(rs2_decimal)
+    rd_decimal = rd
+    rd_binary = "{0:05b}".format(rd_decimal)
+
+    instruction_binary = func7_instruction + rs2_binary + rs1_binary + func_instruction + rd_binary + opcode_instruction
+    instruction_assembly = format(name, '10s') + "x" + str(rd_decimal) + ", x" + str(rs1_decimal) + ", x" + str(
         rs2_decimal)
 
     add_instructions(instruction_binary, instruction_assembly, convert_to_hex(instruction_binary))
@@ -233,6 +261,17 @@ def generate_instruction(name):
     elif INSTRUCTION_TO_TYPE[name] == 'UJ_TYPE':
         generate_uj(name)
 
+#CL Argument parsing
+parser = argparse.ArgumentParser(description="test generator parser")
+parser.add_argument('-r', action="store_true") #r type
+parser.add_argument('-i', action="store_true") #i type
+parser.add_argument('-s', action="store_true") #s type
+parser.add_argument('-b', action="store_true") #sb type
+parser.add_argument('-u', action="store_true") #u type
+parser.add_argument('-j', action="store_true") #uj type
+parser.add_argument('-m', action="store_true") #m_ext type
+parser.add_argument('-reset', action="store_true") #reset registers at program start
+args = parser.parse_args()
 
 # Validaing Input
 while int(TEST_CASES_NUMBER) < 1:
@@ -250,19 +289,51 @@ for test_case in range(int(TEST_CASES_NUMBER)):
 
     # Recieving and validaing inputs
     while int(Instructions_Number) < 1:
-        Instructions_Number = input('Enter Number of Instructions to produce: ')
+        Instructions_Number = input('Enter Number of Instructions to produce(\033[91mnot including reset, if selected\033[0m): ')
 
     while int(REGISTERS_NUMBER) < 1 or int(REGISTERS_NUMBER) > 32:
         REGISTERS_NUMBER = input('Enter Number of Registers to use(1 to 32) : ')
+    #reset sequence
+    if(args.reset):
+        for i in range(1, 32):
+            generate_r_nonrandom('ADD', 0, 0, i)
 
     # Random Registers to use
     REGISTERS_TO_USE = np.random.randint(1, 32, int(REGISTERS_NUMBER))
     Instructions_Number = int(Instructions_Number)
-
+    if(not(args.r or args.i or args.s or args.u or args.j or args.b or args.m)):
+        print("INFO: No flags set, inferring all instructions are valid.")
     # Generating instructions
     for instruction in range(Instructions_Number):
         INSTRUCTION_CURRENT = instruction
-        instruction_name = random.choice(list(INSTRUCTION_TO_TYPE.keys()))
+        valid = False
+        while(not valid):
+            instruction_type = random.choice(list(TYPES_TO_INSTRUCTION.keys()))
+            if(not(args.r or args.i or args.s or args.u or args.j or args.b or args.m)):
+                valid = True
+            match instruction_type:
+                case "R_TYPE":
+                    if(args.r):
+                        valid = True
+                case "I_TYPE":
+                    if(args.i):
+                        valid = True
+                case "S_TYPE":
+                    if(args.s):
+                        valid = True
+                case "SB_TYPE":
+                    if(args.b):
+                        valid = True
+                case "U_TYPE":
+                    if(args.u):
+                        valid = True
+                case "UJ_TYPE":
+                    if(args.j):
+                        valid = True
+                case "M_EXT_TYPE":
+                    if(args.m):
+                        valid = True
+        instruction_name = random.choice(list(TYPES_TO_INSTRUCTION.get(instruction_type)))
 
         # Check for load instruction with no prior store
         while instruction_name in LOAD_INSTRUCTION_NAMES and len(STORED_MEMORY_LOCATIONS) == 0:
@@ -271,18 +342,21 @@ for test_case in range(int(TEST_CASES_NUMBER)):
         generate_instruction(instruction_name)
 
     # Writing and formatting ouput files
-    binary_file = open("binary" + str(test_case + 1) + ".txt", "w")
-    assembly_file = open("assembly" + str(test_case + 1) + ".s", "w")
-    hex_file = open("hex" + str(test_case + 1) + ".v", "w")
+    OUT_DIR = "/home/lukas/digital/onechipbook/sim/test_sw/build/"
+    binary_file = open(OUT_DIR + "binary" + str(test_case + 1) + ".txt", "w")
+    assembly_file = open(OUT_DIR + "assembly" + str(test_case + 1) + ".s", "w")
+    hex_file = open(OUT_DIR + "hex" + str(test_case + 1) + ".v", "w")
 
-    assembly_file.write('test' + str(test_case + 1) + '.elf:     file format elf32-littleriscv\n\n\n')
-    assembly_file.write('Disassembly of section .text:\n\n00000000 <main>:\n')
-    hex_file.write("@00000000\n")
 
-    for i in range(Instructions_Number):
+
+    assembly_file.write('#test' + str(test_case + 1) + '.elf:     file format elf32-littleriscv\n\n\n')
+    #assembly_file.write('Disassembly of section .text:\n\n00000000 <main>:\n')
+    #hex_file.write("@00000000\n")
+
+    for i in range(Instructions_Number+31):
         binary_file.write(Instructions_list_binary[i] + "\n")
         assembly_file.write(
-            str(hex(i * 4))[2:] + ':\t\t' + instructions_list_hex[i] + '\t' + instructions_list_assembly[i] + "\n")
+            str(instructions_list_assembly[i] + "\n"))
         split_hex = re.findall('..', instructions_list_hex[i])
         if i % 4 == 0 and i != 0:
             hex_file.write("\n")
