@@ -92,3 +92,4 @@ ENV/
 .v
 .s
 .txt
+assembly_out/*
